@@ -1,0 +1,41 @@
+# ── Godot 引擎缓存（编辑器自动生成，禁止入库） ──
+.godot/
+.nomedia
+
+# ── Godot .NET / Mono ──
+.mono/
+data_*/
+mono_crash.*.json
+
+# ── .NET 构建产物 ──
+# Godot.NET.Sdk 默认把输出写到 .godot/mono/temp 下；
+# 这里兜底 IDE 或手工 dotnet build 可能在根目录产生的目录。
+bin/
+obj/
+
+# ── IDE / 编辑器本地文件 ──
+.vs/
+.vscode/
+.idea/
+*.sln
+*.sln.docstates
+*.user
+*.suo
+*.userprefs
+*.swp
+*~
+
+# ── 系统文件 ──
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ── 本地临时文件 ──
+*.tmp
+*.log
+
+# ── 以下文件必须入库，切勿加进忽略列表 ──
+# *.uid        Godot 4.4+ 脚本 UID，丢失会导致脚本引用错乱
+# *.import     资源导入设置，丢失会按默认设置重新导入
+# *.csproj     C# 工程文件
+# project.godot

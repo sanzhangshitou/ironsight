@@ -1,0 +1,33 @@
+{
+  "requiredDirs": [
+    "docs",
+    "scenes",
+    "scripts"
+  ],
+  "recommendedDirs": [
+    "assets",
+    "resources",
+    "addons"
+  ],
+  "requiredFiles": [
+    "project.godot"
+  ],
+  "requireImportMeta": true,
+  "scanAbsolutePaths": true,
+  "scanDanglingRefs": true,
+  "refAllowlist": [],
+  "checkAssetSpec": true,
+  "assetManifest": "docs/asset-manifest.json",
+  "largeFileScanMB": 4,
+  "maxTextReadMB": 256,
+  "requireFrozenDesign": false,
+  "traceMarker": "@trace",
+  "checkLogPath": "",
+  "ignore": [
+    {
+      "check": "importPairing",
+      "path": "docs/screenshots/*.png",
+      "reason": "docs 目录带 .gdignore，文档截图刻意不进 Godot 导入管线，因此不应要求 .import 元数据；检查器不识别 .gdignore 才误报。若截图改为游戏内资源，删掉本规则并让编辑器重新导入。"
+    }
+  ]
+}

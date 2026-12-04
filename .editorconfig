@@ -1,0 +1,41 @@
+root = true
+
+# ── 通用 ──
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 4
+
+# ── Godot 场景/资源文件：编辑器写 TAB，缩进交给 Godot 自己管 ──
+[*.{tscn,tres,import,godot,cfg,uid}]
+indent_style = tab
+trim_trailing_whitespace = false
+
+# ── C#：对齐工程现有风格（4 空格、Allman 花括号） ──
+[*.cs]
+indent_style = space
+indent_size = 4
+csharp_new_line_before_open_brace = all
+csharp_new_line_before_else = true
+csharp_new_line_before_catch = true
+csharp_new_line_before_finally = true
+csharp_prefer_braces = true:suggestion
+csharp_style_var_for_built_in_types = false:suggestion
+dotnet_sort_system_directives_first = true
+dotnet_style_qualification_for_field = false:suggestion
+dotnet_style_qualification_for_property = false:suggestion
+dotnet_style_qualification_for_method = false:suggestion
+
+# ── Markdown：行尾两个空格是换行语法，不要裁 ──
+[*.md]
+trim_trailing_whitespace = false
+
+# ── 配置类文件用 2 空格 ──
+[*.{json,yml,yaml}]
+indent_size = 2
+
+[*.sh]
+indent_size = 2

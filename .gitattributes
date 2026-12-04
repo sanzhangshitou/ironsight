@@ -1,0 +1,38 @@
+# 默认按文本处理，统一 LF，避免 Windows 检出时行尾混乱
+* text=auto eol=lf
+
+# ── Godot 文本资产 ──
+*.godot   text eol=lf
+*.tscn    text eol=lf
+*.tres    text eol=lf
+*.import  text eol=lf
+*.uid     text eol=lf
+*.cfg     text eol=lf
+
+# ── C# / 工程文件 ──
+*.cs      text eol=lf diff=csharp
+*.csproj  text eol=lf
+*.sln     text eol=lf
+
+# ── 文档与数据 ──
+*.md      text eol=lf
+*.json    text eol=lf
+*.yml     text eol=lf
+*.yaml    text eol=lf
+*.svg     text eol=lf
+*.sh      text eol=lf
+
+# ── 二进制：不做行尾转换，也不生成文本 diff ──
+*.png     binary
+*.jpg     binary
+*.jpeg    binary
+*.webp    binary
+*.ico     binary
+*.ttf     binary
+*.otf     binary
+*.wav     binary
+*.ogg     binary
+*.mp3     binary
+*.dll     binary
+*.exe     binary
+*.pck     binary
