@@ -1,30 +1,52 @@
 using Godot;
 using System.Collections.Generic;
 
-// 游戏场景：搭建靶场、生成靶子、计时计分、暂停与结算。
-// 结算后把战绩写入 ScoreStore，再回主菜单的计分板可见。
+// 游戏场景（自由射击）：搭建靶场、左右随机发射飞碟、计时计分、暂停与结算。
+// 结算后把战绩写入 ScoreStore，回主菜单的计分板可见。
 public partial class Game : Node3D
 {
     private const string MenuScenePath = "res://scenes/MainMenu.tscn";
+    private const string ModeName = "自由射击";
+
     private const float RoundSeconds = 60f;
-    private const int TargetCount = 10;
     private static readonly Vector3 SpawnPoint = new(0f, 0.1f, 6f);
 
+    // 发射节奏：开局稀疏，随时间加快
+    private const float LaunchIntervalStart = 1.6f;
+    private const float LaunchIntervalEnd = 0.85f;
+    private const float DoubleChance = 0.25f;
+
+    // 飞碟发射参数
+    private const float TrapX = 13.4f;
+    private const float TrapZMin = -16f;
+    private const float TrapZMax = -3f;
+
+    // 计分：每碟基础分 + 连击加成（漏靶清零）
+    private const int BaseScore = 100;
+    private const int ComboStep = 25;
+    private const int ComboCap = 100;
+
     private Player _player = null!;
-    private readonly List<Target> _targets = new();
+    private readonly List<Disc> _discs = new();
+    private readonly RandomNumberGenerator _rng = new();
+    private float _spawnTimer = 1f;
     private float _timeLeft = RoundSeconds;
     private int _score;
-    private int _kills;
+    private int _downed;
+    private int _missed;
     private int _shots;
     private int _hits;
+    private int _combo;
     private bool _running;
     private bool _paused;
 
     // HUD
     private Label _timeLabel = null!;
     private Label _scoreLabel = null!;
-    private Label _killsLabel = null!;
+    private Label _downedLabel = null!;
+    private Label _missedLabel = null!;
     private Label _accuracyLabel = null!;
+    private Label _comboLabel = null!;
     private Label _toastLabel = null!;
     private float _toastTimer;
     private Control _pauseLayer = null!;
@@ -36,7 +58,6 @@ public partial class Game : Node3D
         BuildEnvironment();
         BuildArena();
         BuildPlayer();
-        BuildTargets();
         BuildHud();
         StartRound();
     }
@@ -68,6 +89,15 @@ public partial class Game : Node3D
         _timeLabel.Text = $"{_timeLeft:0.0}";
         _timeLabel.AddThemeColorOverride("font_color",
             _timeLeft <= 10f ? UiTheme.Danger : UiTheme.TextMain);
+
+        PruneDiscs();
+
+        _spawnTimer -= (float)delta;
+        if (_spawnTimer <= 0f)
+        {
+            LaunchDiscs();
+            _spawnTimer = CurrentInterval();
+        }
     }
 
     public override void _UnhandledInput(InputEvent @event)
@@ -121,12 +151,17 @@ public partial class Game : Node3D
         AddChild(Solid(new Vector3(1f, 8f, 40f), new Vector3(-15f, 4f, -5f), wallMat));
         AddChild(Solid(new Vector3(1f, 8f, 40f), new Vector3(15f, 4f, -5f), wallMat));
 
+        // 左右发射台：飞碟从台面后方抛出
+        var trapMat = UiTheme.Mat(new Color(0.22f, 0.24f, 0.22f), 0.8f, 0.1f);
+        var trapLength = TrapZMax - TrapZMin + 3f;
+        var trapCenterZ = (TrapZMax + TrapZMin) / 2f;
+        AddChild(Solid(new Vector3(1.4f, 1.2f, trapLength), new Vector3(-TrapX - 0.2f, 0.6f, trapCenterZ), trapMat));
+        AddChild(Solid(new Vector3(1.4f, 1.2f, trapLength), new Vector3(TrapX + 0.2f, 0.6f, trapCenterZ), trapMat));
+
         // 掩体：给射击位提供遮挡，也给画面加结构
         var crateMat = UiTheme.Mat(new Color(0.24f, 0.26f, 0.24f), 0.8f, 0.1f);
         AddChild(Solid(new Vector3(2f, 1.2f, 1f), new Vector3(-4f, 0.6f, 2f), crateMat));
         AddChild(Solid(new Vector3(2f, 1.2f, 1f), new Vector3(4f, 0.6f, 2f), crateMat));
-        AddChild(Solid(new Vector3(1.5f, 2.5f, 1.5f), new Vector3(-8f, 1.25f, -4f), crateMat));
-        AddChild(Solid(new Vector3(1.5f, 2.5f, 1.5f), new Vector3(8f, 1.25f, -6f), crateMat));
         AddChild(Solid(new Vector3(6f, 1.0f, 1f), new Vector3(0f, 0.5f, -8f), crateMat));
     }
 
@@ -134,30 +169,8 @@ public partial class Game : Node3D
     {
         _player = new Player { Position = SpawnPoint };
         _player.Fired = OnPlayerFired;
+        _player.Discs = _discs;
         AddChild(_player);
-    }
-
-    private void BuildTargets()
-    {
-        // 分三排错落摆放，正对射击位
-        var slots = new List<Vector3>();
-        for (var row = 0; row < 3; row++)
-        {
-            var z = -12f - row * 4f;
-            var count = row == 2 ? 2 : 4;
-            for (var i = 0; i < count; i++)
-            {
-                var x = (i - (count - 1) / 2f) * (row == 2 ? 5f : 3.2f);
-                slots.Add(new Vector3(x, 0f, z));
-            }
-        }
-
-        for (var i = 0; i < TargetCount && i < slots.Count; i++)
-        {
-            var target = new Target { Position = slots[i] };
-            AddChild(target);
-            _targets.Add(target);
-        }
     }
 
     private void BuildHud()
@@ -184,7 +197,7 @@ public partial class Game : Node3D
         top.OffsetTop = 18f;
         top.OffsetBottom = 62f;
         top.Alignment = BoxContainer.AlignmentMode.Center;
-        top.AddThemeConstantOverride("separation", 40);
+        top.AddThemeConstantOverride("separation", 32);
         top.MouseFilter = Control.MouseFilterEnum.Ignore;
         root.AddChild(top);
 
@@ -193,17 +206,30 @@ public partial class Game : Node3D
         _timeLabel = MakeStatLabel("60.0");
         _timeLabel.AddThemeFontSizeOverride("font_size", 34);
         top.AddChild(_timeLabel);
-        _killsLabel = MakeStatLabel("击杀 0");
-        top.AddChild(_killsLabel);
+        _downedLabel = MakeStatLabel("击落 0");
+        top.AddChild(_downedLabel);
+        _missedLabel = MakeStatLabel("漏靶 0");
+        top.AddChild(_missedLabel);
         _accuracyLabel = MakeStatLabel("命中率 0%");
         top.AddChild(_accuracyLabel);
+        _comboLabel = MakeStatLabel("连击 0");
+        _comboLabel.AddThemeColorOverride("font_color", UiTheme.Accent);
+        top.AddChild(_comboLabel);
+
+        // 模式标签
+        var mode = UiTheme.MakeLabel($"模式：{ModeName}", 14, UiTheme.TextMuted);
+        mode.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.TopLeft);
+        mode.OffsetLeft = 24f;
+        mode.OffsetTop = 22f;
+        mode.MouseFilter = Control.MouseFilterEnum.Ignore;
+        root.AddChild(mode);
 
         _toastLabel = UiTheme.MakeLabel(string.Empty, 22, UiTheme.Accent);
         _toastLabel.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.Center);
         _toastLabel.OffsetTop = 40f;
         _toastLabel.OffsetBottom = 72f;
-        _toastLabel.OffsetLeft = -200f;
-        _toastLabel.OffsetRight = 200f;
+        _toastLabel.OffsetLeft = -240f;
+        _toastLabel.OffsetRight = 240f;
         _toastLabel.HorizontalAlignment = HorizontalAlignment.Center;
         _toastLabel.Visible = false;
         _toastLabel.MouseFilter = Control.MouseFilterEnum.Ignore;
@@ -276,7 +302,7 @@ public partial class Game : Node3D
         box.AddThemeConstantOverride("separation", 14);
         panel.AddChild(box);
 
-        var title = UiTheme.MakeLabel("训练结束", 34, UiTheme.TextMain);
+        var title = UiTheme.MakeLabel($"{ModeName}结束", 34, UiTheme.TextMain);
         title.HorizontalAlignment = HorizontalAlignment.Center;
         box.AddChild(title);
 
@@ -337,28 +363,76 @@ public partial class Game : Node3D
         return body;
     }
 
+    /// <summary>清掉已击落 / 已落地的飞碟节点。</summary>
+    private void PruneDiscs()
+    {
+        _discs.RemoveAll(d => !IsInstanceValid(d) || !d.IsAlive);
+    }
+
+    /// <summary>发射间隔：随本局进度从慢到快线性收紧。</summary>
+    private float CurrentInterval()
+    {
+        var progress = Mathf.Clamp(1f - _timeLeft / RoundSeconds, 0f, 1f);
+        return Mathf.Lerp(LaunchIntervalStart, LaunchIntervalEnd, progress);
+    }
+
+    /// <summary>随机选一侧发射，有一定概率同侧连发两碟。</summary>
+    private void LaunchDiscs()
+    {
+        var side = _rng.Randf() < 0.5f ? -1 : 1;
+        SpawnDisc(side);
+        if (_rng.Randf() < DoubleChance)
+        {
+            SpawnDisc(side);
+        }
+    }
+
+    /// <summary>
+    /// 生成一枚飞碟。
+    /// </summary>
+    /// <param name="side">发射侧：-1 左侧，1 右侧</param>
+    private void SpawnDisc(int side)
+    {
+        var disc = new Disc();
+        AddChild(disc);
+        disc.Launch(
+            new Vector3(side * TrapX, _rng.RandfRange(1.5f, 2.1f), _rng.RandfRange(TrapZMin, TrapZMax)),
+            new Vector3(-side * _rng.RandfRange(8f, 12f), _rng.RandfRange(6.5f, 8f), _rng.RandfRange(-2f, 2f)));
+        disc.Escaped = OnDiscEscaped;
+        _discs.Add(disc);
+    }
+
     private void StartRound()
     {
         _timeLeft = RoundSeconds;
+        _spawnTimer = 1f;
         _score = 0;
-        _kills = 0;
+        _downed = 0;
+        _missed = 0;
         _shots = 0;
         _hits = 0;
+        _combo = 0;
         _running = true;
         _paused = false;
+
+        foreach (var disc in _discs)
+        {
+            if (IsInstanceValid(disc))
+            {
+                disc.QueueFree();
+            }
+        }
+
+        _discs.Clear();
 
         _pauseLayer.Visible = false;
         _resultLayer.Visible = false;
         _player.Active = true;
         _player.ResetPlayer(SpawnPoint);
-        foreach (var target in _targets)
-        {
-            target.ResetTarget();
-        }
 
         Input.MouseMode = Input.MouseModeEnum.Captured;
         RefreshHud();
-        ShowToast($"{GameSetup.PlayerName}，60 秒内尽可能多地命中靶子", 2.5f);
+        ShowToast($"{GameSetup.PlayerName}，{ModeName}：击落从左右飞出的飞碟", 2.5f, UiTheme.Accent);
     }
 
     private void FinishRound()
@@ -368,9 +442,10 @@ public partial class Game : Node3D
         Input.MouseMode = Input.MouseModeEnum.Visible;
 
         var accuracy = Accuracy;
-        ScoreStore.Instance.AddScore(GameSetup.PlayerName, _score, _kills, accuracy);
+        ScoreStore.Instance.AddScore(GameSetup.PlayerName, _score, _downed, accuracy);
 
-        _resultBody.Text = $"得分  {_score}\n击杀  {_kills}\n命中率  {accuracy}%\n历史最高  {ScoreStore.Instance.BestScore}";
+        _resultBody.Text =
+            $"得分  {_score}\n击落  {_downed}\n漏靶  {_missed}\n命中率  {accuracy}%\n历史最高  {ScoreStore.Instance.BestScore}";
         _resultLayer.Visible = true;
         _timeLabel.Text = "0.0";
     }
@@ -381,6 +456,15 @@ public partial class Game : Node3D
         _pauseLayer.Visible = _paused;
         _player.Active = !_paused;
         Input.MouseMode = _paused ? Input.MouseModeEnum.Visible : Input.MouseModeEnum.Captured;
+
+        // 暂停时冻结在飞的飞碟
+        foreach (var disc in _discs)
+        {
+            if (IsInstanceValid(disc))
+            {
+                disc.SetProcess(!_paused);
+            }
+        }
     }
 
     private void BackToMenu()
@@ -389,7 +473,7 @@ public partial class Game : Node3D
         GetTree().ChangeSceneToFile(MenuScenePath);
     }
 
-    private void OnPlayerFired(bool hit, bool headshot, int score)
+    private void OnPlayerFired(bool hit)
     {
         _shots++;
         if (!hit)
@@ -399,9 +483,21 @@ public partial class Game : Node3D
         }
 
         _hits++;
-        _kills++;
+        _downed++;
+        _combo++;
+
+        var score = BaseScore + Mathf.Min((_combo - 1) * ComboStep, ComboCap);
         _score += score;
-        ShowToast(headshot ? $"爆头 +{score}" : $"命中 +{score}", 0.6f);
+        ShowToast(_combo > 1 ? $"连击 x{_combo}  +{score}" : $"击落 +{score}", 0.7f, UiTheme.Accent);
+        RefreshHud();
+    }
+
+    /// <summary>飞碟没被击落就落地/出界：记漏靶并清空连击。</summary>
+    private void OnDiscEscaped()
+    {
+        _missed++;
+        _combo = 0;
+        ShowToast("漏靶", 0.6f, UiTheme.Danger);
         RefreshHud();
     }
 
@@ -410,13 +506,16 @@ public partial class Game : Node3D
     private void RefreshHud()
     {
         _scoreLabel.Text = $"得分 {_score}";
-        _killsLabel.Text = $"击杀 {_kills}";
+        _downedLabel.Text = $"击落 {_downed}";
+        _missedLabel.Text = $"漏靶 {_missed}";
         _accuracyLabel.Text = $"命中率 {Accuracy}%";
+        _comboLabel.Text = $"连击 {_combo}";
     }
 
-    private void ShowToast(string text, float seconds)
+    private void ShowToast(string text, float seconds, Color color)
     {
         _toastLabel.Text = text;
+        _toastLabel.AddThemeColorOverride("font_color", color);
         _toastLabel.Visible = true;
         _toastTimer = seconds;
     }

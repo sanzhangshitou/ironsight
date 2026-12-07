@@ -1,16 +1,17 @@
 # Iron Sight
 
-Godot 4.7 + C# 的 3D 战术射击主界面与靶场 Demo。
+Godot 4.7 + C# 的 3D 战术射击主界面与飞碟射击 Demo。
 
 主界面是 3D 场景（训练场 + 展台旋转步枪）叠 2D 菜单，提供 **开始游戏 / 计分板 / 退出游戏**；
-开始游戏进入 60 秒限时打靶，结算战绩写回计分板。
+开始游戏进入 **自由射击** 模式：飞碟从左右发射台随机抛出，沿抛物线横穿靶场，在空中击落得分，
+60 秒后结算战绩写回计分板。
 模型全部由基础几何体程序化生成，不依赖外部美术资源，未使用任何第三方 IP 素材。
 
 ![主界面](docs/screenshots/menu.png)
 
-| 计分板 | 靶场 |
+| 计分板 | 自由射击 |
 | --- | --- |
-| ![计分板](docs/screenshots/board.png) | ![靶场](docs/screenshots/game.png) |
+| ![计分板](docs/screenshots/board.png) | ![自由射击](docs/screenshots/game.png) |
 
 ## 环境要求
 
@@ -32,7 +33,7 @@ GODOT="/d/Programs/godot/Godot_v4.7.2-stable_mono_win64/Godot_v4.7.2-stable_mono
 # 主菜单
 "$GODOT" --path D:/workspace/godot/ironsight
 
-# 直接进靶场
+# 直接进自由射击
 "$GODOT" --path D:/workspace/godot/ironsight res://scenes/Game.tscn
 
 # 只编译 C#
@@ -57,16 +58,19 @@ dotnet build IronSight.csproj
 
 - 3D 背景：训练场 + 展台，步枪缓慢自转，镜头小幅摆动
 - 昵称输入（最多 12 字符），结算时写入计分板
-- 计分板：排名 / 玩家 / 得分 / 击杀 / 命中率 / 时间，按得分降序保留前 10 名，可清空记录
+- 当前模式提示：自由射击
+- 计分板：排名 / 玩家 / 得分 / 击落 / 命中率 / 时间，按得分降序保留前 10 名，可清空记录
 - 退出游戏二次确认
 
-**靶场**
+**自由射击（飞碟）**
 
-- 60 秒限时；躯干命中 **100** 分，抬枪打头部区 **150** 分（爆头线高于平视高度，平射打不到）
-- 靶子中弹倒下，约 1.1 秒后重新立起，倒下期间不重复计分
-- 顶部 HUD：得分 / 倒计时 / 击杀 / 命中率（最后 10 秒倒计时变红）
-- 结算面板显示本局战绩与历史最高分
-- 暂停菜单：继续 / 重新开始 / 返回主菜单
+- 飞碟从左右发射台随机一侧抛出，初速度、仰角、纵深都随机，沿抛物线飞行约 2.5 秒后落地
+- 发射节奏开局约 1.6 秒一发，随时间收紧到约 0.85 秒；有 25% 概率同侧连发两碟
+- 每碟 **100** 分，连续击落有连击加成（每级 +25，单碟加成上限 +100）；漏靶清空连击
+- 打空只记开枪数、不影响连击；命中率按"击落数 / 开枪数"计算
+- 顶部 HUD：得分 / 倒计时 / 击落 / 漏靶 / 命中率 / 连击（最后 10 秒倒计时变红）
+- 结算面板显示得分、击落、漏靶、命中率与历史最高分
+- 暂停菜单：继续 / 重新开始 / 返回主菜单（暂停时在飞的飞碟一并冻结）
 
 ## 工程结构
 
@@ -77,17 +81,17 @@ ironsight/
 ├── icon.svg
 ├── scenes/
 │   ├── MainMenu.tscn      # 主菜单（根节点 + MainMenu.cs）
-│   └── Game.tscn          # 靶场（根节点 + Game.cs）
+│   └── Game.tscn          # 自由射击（根节点 + Game.cs）
 ├── scripts/
 │   ├── UiTheme.cs         # 颜色、中文字体、样式盒、3D 材质工厂
 │   ├── WeaponModel.cs     # 程序化步枪模型（展示台与第一人称枪模共用）
 │   ├── ScoreStore.cs      # 计分板数据与持久化（Autoload）
-│   ├── GameSetup.cs       # 主菜单 → 靶场的昵称传参
+│   ├── GameSetup.cs       # 主菜单 → 游戏的昵称传参
 │   ├── MenuBackdrop.cs    # 主菜单 3D 场景与待机动画
 │   ├── MainMenu.cs        # 主菜单界面、计分板面板、退出确认
-│   ├── Game.cs            # 靶场搭建、计时计分、暂停与结算
-│   ├── Player.cs          # 第一人称移动 / 视角 / 射击射线
-│   └── Target.cs          # 靶子表现与命中判定
+│   ├── Game.cs            # 自由射击：飞碟发射、计时计分、暂停与结算
+│   ├── Player.cs          # 第一人称移动 / 视角 / 射击判定
+│   └── Disc.cs            # 飞碟：抛物线飞行、击落碎裂、落地漏靶
 ├── docs/
 │   ├── README.md          # 设计说明：脚本职责、数据流、验证记录
 │   ├── project-spec.json  # 工程自检规格（含 1 条带理由的抑制规则）
@@ -123,8 +127,8 @@ ironsight/
 | C# 编译 | `dotnet build IronSight.csproj` | 0 警告 0 错误 |
 | 资源导入 | `--headless --import` | 无报错 |
 | 主菜单运行 | `--headless --quit-after 120` | 无报错 |
-| 靶场运行 | `--headless res://scenes/Game.tscn --quit-after 180` | 无报错 |
-| 玩法逻辑 | 临时探针脚本 14 项断言（已删除） | 全部通过 |
+| 自由射击运行 | `--headless res://scenes/Game.tscn --quit-after 180` | 无报错 |
+| 玩法逻辑 | 临时探针脚本 20 项断言（已删除） | 全部通过 |
 | 工程结构 | `check_godot_project.py --spec docs/project-spec.json` | 0 错误（3 条建议类警告） |
 | 画面 | OpenGL 渲染截图人工核对 | 见 `docs/screenshots/` |
 
@@ -141,5 +145,5 @@ python <技能包>/scripts/check_godot_project.py D:/workspace/godot/ironsight \
 
 - 中文依赖系统字体（Microsoft YaHei / SimHei / Noto Sans CJK），换机器缺字体会回退
 - 计分板是本机单机存档（`user://ironsight_scores.json`），没有联机排行
-- 靶场只有固定靶，没有敌人 AI、移动靶和武器切换
+- 只有飞碟一种目标，没有敌人 AI 和武器切换；飞碟只沿抛物线横穿，不会主动攻击
 - 无音效与粒子特效

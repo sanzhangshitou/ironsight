@@ -2,7 +2,8 @@ using Godot;
 using System.Collections.Generic;
 
 // 第一人称玩家：移动、视角、跳跃、射击。
-// 射击走射线检测，命中结果通过回调交给 Game 记账。
+// 射击分两步：先对场景做射线检测拿到遮挡距离，再对飞碟做射线-球解析求交，
+// 取最近的命中；计分统一由 Game 记账。
 public partial class Player : CharacterBody3D
 {
     private const float WalkSpeed = 6.0f;
@@ -26,8 +27,11 @@ public partial class Player : CharacterBody3D
     /// <summary>是否允许操作（暂停 / 结算时置 false）。</summary>
     public bool Active { get; set; } = true;
 
-    /// <summary>开火回调：参数依次为是否命中、是否爆头、得分。</summary>
-    public System.Action<bool, bool, int>? Fired;
+    /// <summary>当前在飞的飞碟，由 Game 注入。</summary>
+    public List<Disc> Discs { get; set; } = new();
+
+    /// <summary>开火回调：参数为本次是否击落飞碟。</summary>
+    public System.Action<bool>? Fired;
 
     public override void _Ready()
     {
@@ -120,25 +124,65 @@ public partial class Player : CharacterBody3D
         _recoil = 0.06f;
 
         var from = _camera.GlobalPosition;
-        var to = from + (-_camera.GlobalTransform.Basis.Z) * FireRange;
+        var dir = -_camera.GlobalTransform.Basis.Z;
 
-        var query = PhysicsRayQueryParameters3D.Create(from, to);
+        // 场景遮挡距离：飞碟在掩体/墙后面时打不到
+        var query = PhysicsRayQueryParameters3D.Create(from, from + dir * FireRange);
         query.Exclude = new Godot.Collections.Array<Rid> { GetRid() };
         var hit = GetWorld3D().DirectSpaceState.IntersectRay(query);
+        var nearest = hit.Count > 0 ? from.DistanceTo(hit["position"].AsVector3()) : FireRange;
 
-        if (hit.Count == 0)
+        Disc? target = null;
+        foreach (var disc in Discs)
         {
-            Fired?.Invoke(false, false, 0);
+            if (!IsInstanceValid(disc) || !disc.IsAlive)
+            {
+                continue;
+            }
+
+            var t = RaySphere(from, dir, disc.GlobalPosition, Disc.Radius);
+            if (t >= 0f && t < nearest)
+            {
+                nearest = t;
+                target = disc;
+            }
+        }
+
+        if (target != null && target.TakeHit())
+        {
+            Fired?.Invoke(true);
             return;
         }
 
-        var point = hit["position"].AsVector3();
-        if (hit["collider"].AsGodotObject() is Target target && target.TakeHit(point, out var headshot, out var score))
+        Fired?.Invoke(false);
+    }
+
+    /// <summary>
+    /// 射线与球求交，返回最近交点距离；未相交返回 -1。
+    /// </summary>
+    /// <param name="origin">射线起点</param>
+    /// <param name="dir">单位方向向量</param>
+    /// <param name="center">球心</param>
+    /// <param name="radius">球半径</param>
+    private static float RaySphere(Vector3 origin, Vector3 dir, Vector3 center, float radius)
+    {
+        var oc = center - origin;
+        var tca = oc.Dot(dir);
+        var d2 = oc.LengthSquared() - tca * tca;
+        var r2 = radius * radius;
+        if (d2 > r2)
         {
-            Fired?.Invoke(true, headshot, score);
-            return;
+            return -1f;
         }
 
-        Fired?.Invoke(false, false, 0);
+        var thc = Mathf.Sqrt(r2 - d2);
+        var t = tca - thc;
+        if (t < 0f)
+        {
+            // 起点落在球内，取远侧交点
+            t = tca + thc;
+        }
+
+        return t < 0f ? -1f : t;
     }
 }

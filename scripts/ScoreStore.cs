@@ -24,13 +24,13 @@ public partial class ScoreStore : Node
     }
 
     /// <summary>写入一条战绩并落盘，满员时淘汰最低分。</summary>
-    public void AddScore(string player, int score, int kills, int accuracy)
+    public void AddScore(string player, int score, int downed, int accuracy)
     {
         var entry = new ScoreEntry
         {
             Player = string.IsNullOrWhiteSpace(player) ? "Player" : player.Trim(),
             Score = score,
-            Kills = kills,
+            Downed = downed,
             Accuracy = accuracy,
             Date = DateTime.Now.ToString("MM-dd HH:mm")
         };
@@ -85,7 +85,8 @@ public partial class ScoreStore : Node
             {
                 Player = dict["player"].AsString(),
                 Score = dict["score"].AsInt32(),
-                Kills = dict["kills"].AsInt32(),
+                // 兼容旧存档：早期字段名叫 kills
+                Downed = dict.ContainsKey("downed") ? dict["downed"].AsInt32() : dict["kills"].AsInt32(),
                 Accuracy = dict["accuracy"].AsInt32(),
                 Date = dict["date"].AsString()
             });
@@ -103,7 +104,7 @@ public partial class ScoreStore : Node
             {
                 { "player", entry.Player },
                 { "score", entry.Score },
-                { "kills", entry.Kills },
+                { "downed", entry.Downed },
                 { "accuracy", entry.Accuracy },
                 { "date", entry.Date }
             });
@@ -126,7 +127,7 @@ public class ScoreEntry
 {
     public string Player { get; set; } = "Player";
     public int Score { get; set; }
-    public int Kills { get; set; }
+    public int Downed { get; set; }
     public int Accuracy { get; set; }
     public string Date { get; set; } = string.Empty;
 }

@@ -81,6 +81,7 @@ public partial class MainMenu : Node3D
 
         column.AddChild(UiTheme.MakeLabel("IRON SIGHT", 64, UiTheme.TextMain));
         column.AddChild(UiTheme.MakeLabel("3D 战术射击训练场", 20, UiTheme.Accent));
+        column.AddChild(UiTheme.MakeLabel("当前模式：自由射击 · 击落左右飞出的飞碟", 14, UiTheme.TextMuted));
 
         var gap = new Control { CustomMinimumSize = new Vector2(0f, 28f) };
         column.AddChild(gap);
@@ -222,7 +223,7 @@ public partial class MainMenu : Node3D
     {
         var row = new HBoxContainer();
         row.AddThemeConstantOverride("separation", 8);
-        foreach (var (text, width) in new[] { ("排名", 60f), ("玩家", 220f), ("得分", 110f), ("击杀", 90f), ("命中率", 100f), ("时间", 130f) })
+        foreach (var (text, width) in new[] { ("排名", 60f), ("玩家", 220f), ("得分", 110f), ("击落", 90f), ("命中率", 100f), ("时间", 130f) })
         {
             var label = UiTheme.MakeLabel(text, 14, UiTheme.Accent);
             label.CustomMinimumSize = new Vector2(width, 0f);
@@ -247,7 +248,7 @@ public partial class MainMenu : Node3D
             (rank.ToString(), 60f),
             (entry.Player, 220f),
             (entry.Score.ToString(), 110f),
-            (entry.Kills.ToString(), 90f),
+            (entry.Downed.ToString(), 90f),
             ($"{entry.Accuracy}%", 100f),
             (entry.Date, 130f)
         };
